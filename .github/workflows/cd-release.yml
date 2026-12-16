@@ -3,6 +3,15 @@ name: CD Release Container Image
 on:
   push:
     branches: [main]
+    paths:
+      - "Dockerfile"
+      - "pyproject.toml"
+      - "uv.lock"
+      - "prompts/**"
+      - "datasets/knowledge_base/**"
+      - "src/app/**"
+      - ".github/workflows/cd-release.yml"
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -22,6 +31,8 @@ jobs:
         with:
           context: .
           push: true
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
           tags: |
             ghcr.io/${{ github.repository }}:sha-${{ github.sha }}
             ghcr.io/${{ github.repository }}:latest
