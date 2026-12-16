@@ -1,0 +1,73 @@
+name: LLM Evaluation Quality Gate
+
+on:
+  pull_request:
+    paths:
+      - "prompts/**"
+      - "src/**"
+      - "datasets/**"
+      - "eval_config/**"
+      - ".github/workflows/ci-eval-gate.yml"
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  lint-and-unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v4
+      - run: uv sync --all-extras
+      - run: uv run ruff check .
+      - run: uv run mypy src/
+      - run: uv run pytest tests/unit -v
+
+  llm-eval-gate:
+    needs: lint-and-unit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v4
+      - run: uv sync --all-extras
+      - name: Run Golden Dataset Evaluation
+        env:
+          PYDANTIC_AI_NO_BANNER: "1"
+          PYDANTIC_AI_NO_VERSION_CHECK: "1"
+          EVAL_EXECUTION_MODE: ${{ (secrets.OPENAI_API_KEY != '' || secrets.GEMINI_API_KEY != '') && 'live' || 'mock' }}
+          LLM_PROVIDER: ${{ vars.LLM_PROVIDER || 'openai' }}
+          LLM_MODEL: ${{ vars.LLM_MODEL || 'gpt-4o-mini' }}
+          JUDGE_MODEL: ${{ vars.JUDGE_MODEL || 'gpt-4o-mini' }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          OPENAI_BASE_URL: ${{ vars.OPENAI_BASE_URL || 'https://api.openai.com/v1' }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          LANGFUSE_ENABLED: ${{ secrets.LANGFUSE_PUBLIC_KEY != '' && 'true' || 'false' }}
+          LANGFUSE_BASE_URL: ${{ vars.LANGFUSE_BASE_URL || 'https://cloud.langfuse.com' }}
+          LANGFUSE_PUBLIC_KEY: ${{ secrets.LANGFUSE_PUBLIC_KEY }}
+          LANGFUSE_SECRET_KEY: ${{ secrets.LANGFUSE_SECRET_KEY }}
+        run: |
+          uv run python -m src.evals.runner \
+            --dataset datasets/golden_smoke.jsonl \
+            --output eval_results.json \
+            --report eval_report.md \
+            --concurrency 2 \
+            --run-name "pr-${{ github.event.pull_request.number }}-${{ github.sha }}"
+      - name: Post Evaluation Summary to PR
+        if: always() && hashFiles('eval_report.md') != ''
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const body = fs.readFileSync('eval_report.md', 'utf8');
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+              body,
+            });
+      - name: Enforce Quality Gate Thresholds
+        run: |
+          uv run python -m src.evals.gate \
+            --results eval_results.json \
+            --thresholds eval_config/thresholds.yaml

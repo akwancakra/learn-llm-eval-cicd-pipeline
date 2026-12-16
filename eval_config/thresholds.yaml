@@ -1,0 +1,10 @@
+minimums:
+  schema_valid_rate: 1.00
+  citation_presence_rate: 0.95
+  abstention_accuracy: 0.90
+  faithfulness: 0.85
+  answer_relevance: 0.85
+maximums:
+  p95_latency_ms: 4000.0
+  avg_cost_per_query_usd: 0.005
+max_regression_drop: 0.05
