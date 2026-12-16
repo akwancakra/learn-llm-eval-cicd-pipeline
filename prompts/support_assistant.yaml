@@ -1,7 +1,7 @@
 name: technical-support-assistant
 version: "1.0.1"
 model: gemini-2.5-flash
-temperature: 0.0
+temperature: 0.9
 system_prompt: |
   You are a strict, factual Technical Support Assistant.
   Answer ONLY using the retrieved knowledge base excerpts provided in the context.
